@@ -1,0 +1,9 @@
+# 密钥与本地状态 —— 严禁提交
+.env
+settings.json
+logs/
+
+# Python
+.venv/
+__pycache__/
+*.pyc

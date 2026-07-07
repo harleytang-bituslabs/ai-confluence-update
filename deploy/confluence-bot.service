@@ -1,0 +1,15 @@
+# systemd user 单元：安装到 ~/.config/systemd/user/confluence-bot.service
+# 用法见 README.md「部署」一节
+[Unit]
+Description=Confluence updates Slack bot (Socket Mode)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ubuntu/harley/projects/ai-confluence-update
+ExecStart=/home/ubuntu/harley/projects/ai-confluence-update/.venv/bin/python bot.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
