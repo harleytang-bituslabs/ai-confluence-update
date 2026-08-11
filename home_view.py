@@ -87,7 +87,8 @@ def render_home(s: dict, notice: str | None = None) -> list[dict]:
         ]},
         {"type": "context",
          "elements": [{"type": "mrkdwn",
-                       "text": "💡 按需查询 `/confluence [数字] day|week|month` ，如 `/confluence 3 day`"}]},
+                       "text": "💡 `/broadcast [数字] day|week|month` 查询更新，如 `/broadcast 3 day` · "
+                               "`/export <页面链接>` 导出文档为 Markdown"}]},
     ]
     return blocks
 

@@ -3,3 +3,5 @@ slack_sdk>=3.33
 requests>=2.32
 anthropic>=0.40
 python-dotenv>=1.0
+markdownify>=0.13
+beautifulsoup4>=4.12

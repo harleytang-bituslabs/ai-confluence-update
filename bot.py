@@ -1,5 +1,6 @@
 """Slack 常驻机器人（Socket Mode）：
-- /confluence [N] day|week|month 按需查询
+- /broadcast [N] day|week|month 按需查询更新汇总
+- /export <Confluence 页面链接> 导出文档为 Markdown（有图打包 zip）
 - App Home 设置页：定时播报开关、AI 简报开关、自定义周期（数字 + 天/周/月）
 - 进程内调度器按每个用户的设置定时把汇总私信到其 Messages 界面
 """
@@ -13,12 +14,14 @@ from datetime import datetime
 
 from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
+from slack_sdk.errors import SlackApiError
 
 import json
 
 import config
 import settings_store
 from confluence_client import fetch_updates
+from confluence_export import ExportError, export_page, parse_confluence_urls
 from digest import (build_digest, build_full_list_messages, flatten_updates,
                     hidden_updates, list_sections, more_button, parse_period,
                     period_delta, period_label)
@@ -30,14 +33,15 @@ logger = logging.getLogger("confluence-bot")
 config.require_slack(need_app_token=True)
 app = App(token=config.SLACK_BOT_TOKEN)
 
-USAGE = "用法 `/confluence [数字] day|week|month` ，如 `/confluence week` 或 `/confluence 3 day` （默认 day）"
+USAGE = "用法 `/broadcast [数字] day|week|month` ，如 `/broadcast week` 或 `/broadcast 3 day` （默认 day）"
+EXPORT_USAGE = "用法 `/export <Confluence 页面链接>` ，可一次贴多个链接"
 SCHEDULER_TICK_SECONDS = 30
 
 
 # ---------- 斜杠命令 ----------
 
-@app.command("/confluence")
-def handle_confluence(ack, command, respond):
+@app.command("/broadcast")
+def handle_broadcast(ack, command, respond):
     text = (command.get("text") or "").strip()
     if text.lower() in ("help", "-h", "--help"):
         ack(USAGE)
@@ -61,6 +65,54 @@ def handle_confluence(ack, command, respond):
         except Exception:
             logger.exception("查询失败")
             respond("查询失败，请稍后重试或查看服务日志（journalctl --user -u confluence-bot）")
+
+    threading.Thread(target=work, daemon=True).start()
+
+
+@app.command("/export")
+def handle_export(ack, command, respond, client):
+    pages = parse_confluence_urls(command.get("text") or "")
+    if not pages:
+        ack(EXPORT_USAGE)
+        return
+    ack(f"正在导出 {len(pages)} 篇文档，请稍候…（含图片的文档会打包成 zip）")
+    channel_id = command["channel_id"]
+
+    def work():
+        for page_id, url in pages:
+            try:
+                result = export_page(page_id)
+                try:
+                    n_img = len(result.image_paths)
+                    comment = (f"📄 *{result.title}*\n"
+                               + (f"含 {n_img} 张图片，已打包为 zip（`{result.md_path.name}` + `images/`，"
+                                  f"MD 内以相对路径引用图片）"
+                                  if n_img else "无图片，纯 Markdown 文档"))
+                    client.files_upload_v2(channel=channel_id,
+                                           file=str(result.file_to_send),
+                                           filename=result.file_to_send.name,
+                                           title=result.title,
+                                           initial_comment=comment)
+                finally:
+                    result.cleanup()
+            except ExportError as e:
+                respond(f"⚠️ 导出失败：{e}\n{url}", response_type="ephemeral", replace_original=False)
+            except SlackApiError as e:
+                err = e.response.get("error", "")
+                logger.exception("上传失败 (%s)", err)
+                if err in ("not_in_channel", "channel_not_found"):
+                    respond("⚠️ 机器人不在这个频道，无法上传文件：先 `/invite` 机器人进来，"
+                            "或到本 App 的 Messages 界面使用 `/export`",
+                            response_type="ephemeral", replace_original=False)
+                elif err == "missing_scope":
+                    respond("⚠️ 缺少 `files:write` 权限：请在 Slack 后台 OAuth & Permissions 添加后 Reinstall App",
+                            response_type="ephemeral", replace_original=False)
+                else:
+                    respond(f"⚠️ 上传失败（{err}），请稍后重试", response_type="ephemeral", replace_original=False)
+            except Exception:
+                logger.exception("导出失败")
+                respond(f"⚠️ 导出失败，请稍后重试或查看服务日志\n{url}",
+                        response_type="ephemeral", replace_original=False)
 
     threading.Thread(target=work, daemon=True).start()
 
