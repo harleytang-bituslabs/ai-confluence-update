@@ -28,7 +28,7 @@ ATLASSIAN_API_TOKEN = _get("ATLASSIAN_API_TOKEN", "CONFLUENCE_API_TOKEN")
 
 # Anthropic（缺失时 digest 自动降级为纯列表）
 ANTHROPIC_API_KEY = _get("ANTHROPIC_API_KEY", required=False)
-CLAUDE_MODEL = _get("AJT_MODEL", required=False, default="claude-opus-4-8")
+CLAUDE_MODEL = _get("AJT_MODEL", required=False, default="claude-opus-5")
 
 # Slack（bot.py / post_digest.py 用；--dry-run 预览不需要）
 SLACK_BOT_TOKEN = _get("SLACK_BOT_TOKEN", required=False)

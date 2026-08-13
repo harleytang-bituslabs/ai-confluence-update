@@ -91,7 +91,10 @@ def _ai_summary(updates: list[PageUpdate], period_label: str) -> str | None:
         client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
         resp = client.messages.create(
             model=config.CLAUDE_MODEL,
-            max_tokens=800,
+            # Opus 5 起思考默认开启，max_tokens 是「思考 + 正文」的总上限，需留足余量
+            max_tokens=3000,
+            # 摘要不是吃智力的任务，低 effort 省时省钱（默认是 high）
+            output_config={"effort": "low"},
             system=(
                 "你是团队的文档更新播报助手。根据 Confluence 更新列表写一段简明中文摘要：\n"
                 "1. 先用一句话概括本周期整体动态；\n"
@@ -101,7 +104,12 @@ def _ai_summary(updates: list[PageUpdate], period_label: str) -> str | None:
             ),
             messages=[{"role": "user", "content": f"{period_label}的 Confluence 更新：\n\n{doc_list}"}],
         )
-        return resp.content[0].text.strip()
+        # 开思考时 content[0] 是 thinking 块（无 .text），必须按类型挑出正文块
+        text = next((b.text for b in resp.content if b.type == "text"), "").strip()
+        if not text:
+            print("[warn] AI 摘要返回空正文，降级为纯列表")
+            return None
+        return text
     except Exception as e:  # AI 失败不阻塞核心功能，降级为纯列表
         print(f"[warn] AI 摘要失败，降级为纯列表: {e}")
         return None
